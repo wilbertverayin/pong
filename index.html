@@ -1,14 +1,121 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<title>Pong</title>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-<link rel="stylesheet" type="text/css" href="css/style.css">
-<script src="js/script.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06080f">
+<meta name="description" content="Rally Duel: a neon paddle battle. Smash, curve and grab power-ups against the CPU or a friend, on keyboard, mouse or touch.">
+<title>Rally Duel</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div id="container">
-	<canvas id="myCanvas" width="600" height="400" style="background-color:'black'; margin:300"></canvas>
-</div>
+<canvas id="game" aria-label="Rally Duel court"></canvas>
+
+<button id="pauseBtn" class="icon-btn" aria-label="Pause" hidden>
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+</button>
+
+<template id="guideHow">
+  <h3>How to play</h3>
+  <dl class="keys">
+    <div><dt>Move (bottom)</dt><dd><kbd>A</kbd> <kbd>D</kbd> or mouse</dd></div>
+    <div><dt>Smash (bottom)</dt><dd><kbd>W</kbd> or click</dd></div>
+    <div><dt>Move (top)</dt><dd><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dd></div>
+    <div><dt>Smash (top)</dt><dd><kbd>&darr;</kbd> or <kbd>&uarr;</kbd></dd></div>
+    <div><dt>Pause / sound</dt><dd><kbd>Esc</kbd> <kbd>M</kbd></dd></div>
+  </dl>
+  <ul class="tips">
+    <li>Paddles start each point twice as long and shrink as the rally goes on.</li>
+    <li>Smash just before the ball lands for a faster return. Right on contact is a perfect smash.</li>
+    <li>Hit with the edge for a sharper angle. Move as you hit to curve the ball.</li>
+    <li>On touch: drag on your half to move, tap to smash.</li>
+  </ul>
+</template>
+<template id="guidePowers">
+  <h3>Power-ups</h3>
+  <p class="muted">Bounce the ball through one to grab it. Whoever hit the ball last gets it, and the ring glows in their colour.</p>
+  <ul class="powers">
+    <li><span class="glyph"><svg viewBox="-24 -24 48 48"><path d="M-16 0H16M-9-7-16 0-9 7M9-7 16 0 9 7"/></svg></span><b>Wide paddle</b><span>Your paddle grows for 9 s.</span></li>
+    <li><span class="glyph"><svg viewBox="-24 -24 48 48"><path d="M-18-7-11 0-18 7M18-7 11 0 18 7M-4 0H4"/></svg></span><b>Shrink rival</b><span>Their paddle shrinks for 9 s.</span></li>
+    <li><span class="glyph"><svg viewBox="-24 -24 48 48"><circle cx="-12" cy="5" r="5"/><circle cx="12" cy="5" r="5"/><circle cx="0" cy="-8" r="5"/></svg></span><b>Multi-ball</b><span>The ball splits in three. Any ball that gets past scores.</span></li>
+    <li><span class="glyph"><svg viewBox="-24 -24 48 48"><path d="M-16 9H16M-13 2Q0-16 13 2"/></svg></span><b>Shield</b><span>A barrier on your goal line saves one ball.</span></li>
+  </ul>
+</template>
+
+<aside id="guideL" class="guide left" aria-label="How to play"></aside>
+<aside id="guideR" class="guide right" aria-label="Power-ups"></aside>
+
+<button id="helpBtn" class="icon-btn help" aria-label="How to play">?</button>
+
+<section id="help" class="overlay" hidden>
+  <div class="panel help-panel">
+    <div id="helpBody"></div>
+    <div class="actions"><button id="helpClose" class="btn primary">Got it</button></div>
+  </div>
+</section>
+
+<section id="menu" class="overlay">
+  <div class="panel">
+    <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><rect x="14" y="10" width="72" height="14" rx="7" fill="#ff5c8a"/><rect x="14" y="76" width="72" height="14" rx="7" fill="#3ee6ff"/><circle cx="50" cy="50" r="12" fill="#eef2ff"/></svg><h1>Rally Duel</h1></div>
+    <p class="tag">First to 11. Hit with the paddle's edge for sharper angles, move while you hit to curve the ball, and bounce it through power-ups to grab them.</p>
+
+    <div class="group">
+      <span class="label">CPU level</span>
+      <div class="seg" role="group" aria-label="CPU level">
+        <button data-level="easy">Easy</button>
+        <button data-level="normal">Normal</button>
+        <button data-level="hard">Hard</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <span class="label">Power-ups</span>
+      <div class="seg two" role="group" aria-label="Power-ups">
+        <button data-powers="on">On</button>
+        <button data-powers="off">Classic</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="solo" class="btn primary">Play the CPU</button>
+      <button id="duo" class="btn">Two players</button>
+    </div>
+
+    <dl class="keys">
+      <div><dt>Bottom paddle</dt><dd><kbd>A</kbd> <kbd>D</kbd> move, <kbd>W</kbd> smash</dd></div>
+      <div><dt>Top paddle</dt><dd><kbd>&larr;</kbd> <kbd>&rarr;</kbd> move, <kbd>&darr;</kbd> smash</dd></div>
+      <div><dt>Mouse</dt><dd>move, click to smash</dd></div>
+    </dl>
+    <p class="tag touch-hint">Drag on your half to move, tap to smash.</p>
+    <p class="tag rotate">Hold your phone upright for a bigger court.</p>
+    <p class="best" id="bestRally"></p>
+  </div>
+</section>
+
+<section id="paused" class="overlay" hidden>
+  <div class="panel small">
+    <h2>Paused</h2>
+    <div class="actions">
+      <button id="resume" class="btn primary">Resume</button>
+      <button id="quit" class="btn">Menu</button>
+    </div>
+    <button id="mute" class="link"></button>
+  </div>
+</section>
+
+<section id="over" class="overlay" hidden>
+  <div class="panel small">
+    <h2 id="winner"></h2>
+    <p class="final" id="final"></p>
+    <p class="tag" id="overStats"></p>
+    <div class="actions">
+      <button id="again" class="btn primary">Rematch</button>
+      <button id="toMenu" class="btn">Menu</button>
+    </div>
+  </div>
+</section>
+
+<script src="js/script.js"></script>
 </body>
 </html>
