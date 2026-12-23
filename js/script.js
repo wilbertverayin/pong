@@ -13,7 +13,7 @@
   const SPEED_UP = 1.055;
   const MAX_ANGLE = 0.95; // radians, about 55 degrees
   const KEY_SPEED = 1150;
-  const WIN_SCORE = 7;
+  const WIN_SCORE = 11; // classic arcade Pong plays to 11
   const STEP = 1 / 120; // physics tick
   const MAX_MOVE = 6; // max ball travel per collision substep
 
@@ -24,10 +24,13 @@
   const C_GOLD = 3;
 
   const AI_LEVELS = {
-    easy: { speed: 560, react: 0.2, err: 80, aim: 0.1 },
-    normal: { speed: 860, react: 0.11, err: 40, aim: 0.25 },
-    hard: { speed: 1250, react: 0.05, err: 14, aim: 0.38 },
-    demo: { speed: 900, react: 0.1, err: 30, aim: 0.3 },
+    // speed: max paddle speed. react: seconds between looks at the ball.
+    // vision: how far away (share of court width) it starts reading the ball.
+    // err: aim error in px at serve speed; panic: extra error at top speed.
+    easy: { speed: 520, react: 0.22, vision: 0.5, err: 60, panic: 2.2, aim: 0.1 },
+    normal: { speed: 760, react: 0.14, vision: 0.62, err: 42, panic: 1.8, aim: 0.25 },
+    hard: { speed: 1050, react: 0.08, vision: 0.8, err: 26, panic: 1.5, aim: 0.38 },
+    demo: { speed: 820, react: 0.12, vision: 0.65, err: 40, panic: 1.7, aim: 0.3 },
   };
 
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -314,10 +317,11 @@
   }
 
   function launch() {
-    const a = (Math.random() - 0.5) * 0.9;
+    const a = (Math.random() - 0.5) * 0.7;
     ball.vx = Math.cos(a) * SERVE_SPEED * serveDir;
     ball.vy = Math.sin(a) * SERVE_SPEED;
     state = 'play';
+    rollAIOffset(serveDir < 0 ? p1 : p2);
     sfx.serve();
   }
 
@@ -370,7 +374,8 @@
     if (p.aiTimer <= 0) {
       p.aiTimer = ai.react;
       const coming = state === 'play' && (side < 0 ? ball.vx < 0 : ball.vx > 0);
-      if (coming) {
+      const dist = Math.abs(ball.x - (p.x + PAD_W / 2));
+      if (coming && dist < ai.vision * W) {
         const faceX = side < 0 ? p.x + PAD_W + BALL_R : p.x - BALL_R;
         p.aiTarget = predictY(faceX) + p.aiOffset;
       } else {
@@ -387,7 +392,10 @@
     const ai = p.ai;
     // aim with the paddle edge sometimes, plus a human-like error
     const aim = (Math.random() < 0.5 ? -1 : 1) * Math.random() * PAD_H * ai.aim;
-    p.aiOffset = aim + (Math.random() - 0.5) * 2 * ai.err;
+    // faster balls are harder to read, so the error grows with ball speed
+    const pace = Math.max(0, (ball.speed - SERVE_SPEED) / (MAX_SPEED - SERVE_SPEED));
+    const err = ai.err * (1 + pace * ai.panic);
+    p.aiOffset = aim + (Math.random() - 0.5) * 2 * err;
   }
 
   // ---------- physics ----------
@@ -417,7 +425,7 @@
     const dir = side < 0 ? 1 : -1;
     ball.vx = Math.cos(angle) * ball.speed * dir;
     ball.vy = Math.sin(angle) * ball.speed;
-    ball.spin = Math.max(-2800, Math.min(2800, p.vy * 1.7));
+    ball.spin = Math.max(-1600, Math.min(1600, p.vy * 1.1));
     ball.x = side < 0 ? p.x + PAD_W + BALL_R : p.x - BALL_R;
     ball.owner = side < 0 ? C_P1 : C_P2;
     rally++;
@@ -433,7 +441,7 @@
 
   function moveBall(dt) {
     ball.vy += ball.spin * dt;
-    ball.spin *= Math.exp(-1.4 * dt);
+    ball.spin *= Math.exp(-2 * dt);
     // keep total speed constant so curve changes direction, not pace
     const v = Math.hypot(ball.vx, ball.vy) || 1;
     const k = ball.speed / v;
@@ -450,28 +458,35 @@
     const steps = Math.max(1, Math.ceil(travel / MAX_MOVE));
     const sdt = dt / steps;
     for (let i = 0; i < steps; i++) {
+      const prevX = ball.x;
+      const prevY = ball.y;
       ball.x += ball.vx * sdt;
       ball.y += ball.vy * sdt;
 
       if (ball.y < BALL_R) { ball.y = BALL_R; wallHit(); }
       else if (ball.y > H - BALL_R) { ball.y = H - BALL_R; wallHit(); }
 
-      if (ball.vx < 0 && overlaps(p1)) { hitPaddle(p1, -1); }
-      else if (ball.vx > 0 && overlaps(p2)) { hitPaddle(p2, 1); }
+      if (ball.vx < 0) sweepPaddle(p1, -1, prevX, prevY);
+      else if (ball.vx > 0) sweepPaddle(p2, 1, prevX, prevY);
 
       if (ball.x < -BALL_R * 2) { pointTo(1); return; }
       if (ball.x > W + BALL_R * 2) { pointTo(0); return; }
     }
   }
 
-  function overlaps(p) {
-    // circle vs rect, only while the ball has not passed the paddle's back face
-    const cx = Math.max(p.x, Math.min(ball.x, p.x + PAD_W));
-    const cy = Math.max(p.y - PAD_H / 2, Math.min(ball.y, p.y + PAD_H / 2));
-    const dx = ball.x - cx;
-    const dy = ball.y - cy;
-    if (dx * dx + dy * dy > BALL_R * BALL_R) return false;
-    return p === p1 ? ball.x > p.x : ball.x < p.x + PAD_W;
+  // Swept test: a hit only counts when the ball crosses the paddle's front face
+  // (expanded by the ball radius) this substep. Once the ball is past the face
+  // it is a miss, so a paddle sliding into it from the side cannot save it.
+  function sweepPaddle(p, side, prevX, prevY) {
+    const face = side < 0 ? p.x + PAD_W + BALL_R : p.x - BALL_R;
+    const crossed = side < 0 ? prevX >= face && ball.x < face : prevX <= face && ball.x > face;
+    if (!crossed) return;
+    const t = (prevX - face) / (prevX - ball.x);
+    const yc = prevY + (ball.y - prevY) * t;
+    // the rounded corners catch a little of the ball, not its full radius
+    if (Math.abs(yc - p.y) > PAD_H / 2 + BALL_R * 0.75) return;
+    ball.y = Math.max(BALL_R, Math.min(H - BALL_R, yc));
+    hitPaddle(p, side);
   }
 
   function wallHit() {
@@ -776,6 +791,19 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('blur', pause);
   window.addEventListener('resize', resize);
+
+  // Test hook, only with ?debug in the URL.
+  if (/[?&]debug\b/.test(location.search)) {
+    window.__pong = {
+      ball, p1, p2, STEP, PAD_W, PAD_H, BALL_R, W, H, MAX_SPEED,
+      get state() { return state; },
+      get score() { return score; },
+      get rally() { return rally; },
+      step(n) { for (let i = 0; i < n; i++) update(STEP); },
+      start: startMatch,
+      setState(v) { state = v; },
+    };
+  }
 
   // ---------- boot ----------
   setLevel(AI_LEVELS[level] && level !== 'demo' ? level : 'normal');
