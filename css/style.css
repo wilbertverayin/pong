@@ -62,6 +62,9 @@ h1, h2 {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand .mark { width: 48px; height: 48px; flex: none; }
+
 h1 {
   display: inline-block;
   font-size: 56px;
@@ -200,3 +203,51 @@ kbd {
   .actions { grid-template-columns: 1fr 1fr; }
   .panel.small .actions { grid-template-columns: 1fr; }
 }
+
+/* ---------- guides ---------- */
+.guide {
+  position: fixed;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(270px, calc(var(--side, 0px) - 40px));
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(12, 15, 26, 0.7);
+  font-size: 14px;
+  display: none;
+  z-index: 1;
+}
+.guide.left { left: calc(var(--side, 0px) / 2); }
+.guide.right { left: calc(100vw - var(--side, 0px) / 2); }
+body.roomy .guide { display: block; }
+body.roomy #helpBtn { display: none; }
+
+.guide h3, .help-panel h3 { margin: 0 0 12px; font-size: 16px; }
+.guide .keys, .help-panel .keys { margin: 0; font-size: 13px; }
+.tips { margin: 16px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: grid; gap: 6px; }
+.muted { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+.powers { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.powers li { display: grid; grid-template-columns: 40px 1fr; column-gap: 12px; align-items: center; }
+.powers b { font-size: 14px; }
+.powers span:not(.glyph) { grid-column: 2; color: var(--muted); font-size: 13px; }
+.glyph {
+  grid-row: span 2;
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  border: 2px solid #ffd166;
+  display: grid; place-items: center;
+}
+.glyph svg { width: 30px; height: 30px; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.glyph circle { fill: #fff; stroke: none; }
+
+.icon-btn.help {
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+  font: 700 18px/1 ui-monospace, Menlo, monospace;
+}
+.help-panel { width: min(460px, 100%); max-height: 90vh; overflow-y: auto; }
+.help-panel h3 + * { margin-bottom: 0; }
+#helpBody > template + h3, #helpBody h3:not(:first-child) { margin-top: 24px; }

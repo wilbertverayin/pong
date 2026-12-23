@@ -19,6 +19,18 @@
   const MAX_MOVE = 6; // max ball travel per collision substep
   const MAX_BALLS = 4;
   const SHIELD_INSET = 26; // shield line distance from the goal edge
+  const MAX_PAD = 420; // longest a paddle can get with power-ups
+  // Paddles start each point twice as long and shrink back to PAD_LEN
+  // as the rally goes on (time and hits both count).
+  const STRETCH_TIME = 18; // seconds of play that use up the stretch
+  const STRETCH_HITS = 14; // or this many hits
+  // Smash: press forward just before the ball arrives to hit it harder.
+  const SMASH_WINDOW = 0.16; // seconds after the press that still count
+  const SMASH_PERFECT = 0.07; // press this close to contact for a perfect smash
+  const SMASH_COOLDOWN = 0.45;
+  const SMASH_BOOST = 1.2;
+  const SMASH_PERFECT_BOOST = 1.35;
+  const SMASH_MAX = 2900; // smashes may go past MAX_SPEED up to this
 
   const COLORS = ['#3ee6ff', '#ff5c8a', '#eef2ff', '#ffd166'];
   const C_P1 = 0;
@@ -30,10 +42,11 @@
     // speed: max paddle speed. react: seconds between looks at the ball.
     // vision: how far away (share of court length) it starts reading the ball.
     // err: aim error in px at serve speed; panic: extra error at top speed.
-    easy: { speed: 520, react: 0.22, vision: 0.5, err: 60, panic: 2.2, aim: 0.1 },
-    normal: { speed: 760, react: 0.14, vision: 0.62, err: 42, panic: 1.8, aim: 0.25 },
-    hard: { speed: 1050, react: 0.08, vision: 0.8, err: 26, panic: 1.5, aim: 0.38 },
-    demo: { speed: 820, react: 0.12, vision: 0.65, err: 40, panic: 1.7, aim: 0.3 },
+    // smash: chance it tries a timed smash on a return.
+    easy: { speed: 520, react: 0.22, vision: 0.5, err: 60, panic: 2.2, aim: 0.1, smash: 0 },
+    normal: { speed: 760, react: 0.14, vision: 0.62, err: 42, panic: 1.8, aim: 0.25, smash: 0.15 },
+    hard: { speed: 1050, react: 0.08, vision: 0.8, err: 26, panic: 1.5, aim: 0.38, smash: 0.35 },
+    demo: { speed: 820, react: 0.12, vision: 0.65, err: 40, panic: 1.7, aim: 0.3, smash: 0.25 },
   };
 
   // Power-ups are collected by bouncing the ball through them; the last hitter gets it.
@@ -43,9 +56,9 @@
     { id: 'multi', label: 'Multi-ball' },
     { id: 'shield', label: 'Shield' },
   ];
-  const POWER_R = 34;
+  const POWER_R = 50; // big enough to aim for on purpose
   const POWER_TIME = 9; // seconds a size effect lasts
-  const POWER_LIFE = 9; // seconds a power-up waits on the court
+  const POWER_LIFE = 12; // seconds a power-up waits on the court
 
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (id) => document.getElementById(id);
@@ -68,7 +81,8 @@
       w: PAD_LEN, vx: 0, flash: 0, kick: 0,
       left: false, right: false, pointerX: null,
       wideT: 0, shrinkT: 0, shield: false, shieldFlash: 0,
-      ai: null, aiTimer: 0, aiTarget: W / 2, aiOffset: 0,
+      smashT: -1, smashCd: 0, smashGlow: 0,
+      ai: null, aiTimer: 0, aiTarget: W / 2, aiOffset: 0, aiSmashTried: false,
     };
   }
   const p1 = makePaddle(1);
@@ -103,6 +117,8 @@
   let serveDir = Math.random() < 0.5 ? -1 : 1; // vy sign of the serve
   let pointTimer = 0;
   let rally = 0;
+  let rallyTime = 0;
+  let lastHitter = C_WHITE; // who would get a power-up right now
   let longestRally = 0;
   let bestRally = store.get('bestRally', 0);
   let timeScale = 1;
@@ -129,6 +145,10 @@
     scale = Math.min(canvas.width / W, canvas.height / H) * 0.96;
     offX = (canvas.width - W * scale) / 2;
     offY = (canvas.height - H * scale) / 2;
+    // side guides show when there is room beside the court; otherwise the ? button
+    const side = (cw - (W * scale) / dpr) / 2;
+    document.body.style.setProperty('--side', side + 'px');
+    document.body.classList.toggle('roomy', side >= 250);
     buildBackground();
   }
 
@@ -308,6 +328,7 @@
     serve: () => tone(660, 0.05, 'sine', 0.1),
     power: () => { tone(500, 0.12, 'square', 0.08, 2); setTimeout(() => tone(900, 0.15, 'triangle', 0.08, 1.5), 70); },
     shield: () => tone(140, 0.25, 'sawtooth', 0.1, 2.5),
+    smash: (perfect) => { tone(perfect ? 180 : 140, 0.18, 'sawtooth', 0.12, 3); tone(perfect ? 1200 : 900, 0.12, 'square', 0.06, 0.6); },
     win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.25, 'triangle', 0.12), i * 110)),
   };
 
@@ -327,8 +348,10 @@
     for (const p of [p1, p2]) {
       p.x = W / 2;
       p.vx = 0;
-      p.w = PAD_LEN;
+      p.w = PAD_LEN * 2;
       p.wideT = p.shrinkT = 0;
+      p.smashT = -1;
+      p.smashCd = 0;
       p.shield = false;
       p.left = p.right = false;
       p.aiTimer = 0;
@@ -351,8 +374,10 @@
     resetBall(ball);
     ball.active = true;
     power.active = false;
-    power.spawnT = 4 + Math.random() * 4;
+    power.spawnT = 3 + Math.random() * 3;
     rally = 0;
+    rallyTime = 0;
+    lastHitter = C_WHITE;
   }
 
   function resetBall(b) {
@@ -442,15 +467,25 @@
     const dx = p.aiTarget - p.x;
     const want = Math.max(-ai.speed, Math.min(ai.speed, dx * 9));
     p.vx += (want - p.vx) * Math.min(1, dt * 14);
+
+    // one smash attempt per incoming ball, pressed just before contact
+    if (ai.smash > 0 && !p.aiSmashTried && state === 'play') {
+      const b = threat(p);
+      if (b && (faceY(p) - b.y) / b.vy < 0.05) {
+        p.aiSmashTried = true;
+        if (Math.random() < ai.smash) trySmash(p);
+      }
+    }
   }
 
   function rollAIOffset(p) {
     if (!p.ai) return;
+    p.aiSmashTried = false;
     const ai = p.ai;
     const aim = (Math.random() < 0.5 ? -1 : 1) * Math.random() * PAD_LEN * ai.aim;
     // faster balls are harder to read, so the error grows with ball speed
     const fastest = balls.reduce((m, b) => (b.active ? Math.max(m, b.speed) : m), SERVE_SPEED);
-    const pace = (fastest - SERVE_SPEED) / (MAX_SPEED - SERVE_SPEED);
+    const pace = Math.min(1.3, (fastest - SERVE_SPEED) / (MAX_SPEED - SERVE_SPEED));
     const err = ai.err * (1 + pace * ai.panic);
     p.aiOffset = aim + (Math.random() - 0.5) * 2 * err;
   }
@@ -470,8 +505,15 @@
     // power-up timers and size tween
     if (p.wideT > 0) p.wideT -= dt;
     if (p.shrinkT > 0) p.shrinkT -= dt;
-    const targetW = PAD_LEN * (p.wideT > 0 ? 1.6 : 1) * (p.shrinkT > 0 ? 0.6 : 1);
-    p.w += (targetW - p.w) * Math.min(1, dt * 10);
+    const stretch = state === 'play' || state === 'point'
+      ? Math.max(0, 1 - rallyTime / STRETCH_TIME - rally / STRETCH_HITS) : 1;
+    const targetW = Math.min(MAX_PAD,
+      PAD_LEN * (1 + stretch) * (p.wideT > 0 ? 1.5 : 1) * (p.shrinkT > 0 ? 0.6 : 1));
+    p.w += (targetW - p.w) * Math.min(1, dt * 6);
+
+    if (p.smashT >= 0) { p.smashT += dt; if (p.smashT > 0.25) p.smashT = -1; }
+    if (p.smashCd > 0) p.smashCd -= dt;
+    p.smashGlow = Math.max(0, p.smashGlow - dt * 3);
 
     p.x += p.vx * dt;
     const half = p.w / 2;
@@ -482,20 +524,43 @@
     p.shieldFlash = Math.max(0, p.shieldFlash - dt * 3);
   }
 
+  function trySmash(p) {
+    if (p.smashCd > 0 || paused || state === 'over') return;
+    p.smashT = 0;
+    p.smashCd = SMASH_COOLDOWN;
+  }
+
   function hitPaddle(b, p) {
     const rel = Math.max(-1, Math.min(1, (b.x - p.x) / (p.w / 2 + BALL_R)));
     const angle = rel * MAX_ANGLE;
-    b.speed = Math.min(MAX_SPEED, b.speed * SPEED_UP + 12);
+    const smash = p.smashT >= 0 && p.smashT <= SMASH_WINDOW;
+    const perfect = smash && p.smashT <= SMASH_PERFECT;
+    if (smash) {
+      b.speed = Math.min(SMASH_MAX, Math.max(b.speed, SERVE_SPEED * 1.3) * (perfect ? SMASH_PERFECT_BOOST : SMASH_BOOST));
+      p.smashT = -1;
+    } else if (b.speed > MAX_SPEED) {
+      b.speed = Math.max(MAX_SPEED, b.speed * 0.92); // a smash cools off on the next normal hit
+    } else {
+      b.speed = Math.min(MAX_SPEED, b.speed * SPEED_UP + 12);
+    }
     b.vx = Math.sin(angle) * b.speed;
     b.vy = -Math.cos(angle) * b.speed * p.side;
     b.spin = Math.max(-1600, Math.min(1600, p.vx * 1.1));
     b.y = faceY(p);
     b.owner = p.side > 0 ? C_P1 : C_P2;
+    lastHitter = b.owner;
     b.squash = 1;
     rally++;
     p.flash = 1;
+    if (smash) {
+      p.smashGlow = 1;
+      popText(perfect ? 'Perfect smash' : 'Smash', b.x, b.y - p.side * 30, C_GOLD);
+      emit(b.x, b.y, perfect ? 50 : 30, C_GOLD, 1300, -p.side, 1.2);
+      addShake(perfect ? 16 : 10);
+      sfx.smash(perfect);
+    }
     p.kick = 10 + (b.speed / MAX_SPEED) * 10;
-    const pace = b.speed / MAX_SPEED;
+    const pace = Math.min(1, b.speed / MAX_SPEED);
     emit(b.x, b.y, 14 + Math.round(pace * 20), b.owner, 500 + pace * 700, -p.side, 1.6);
     if (Math.abs(rel) > 0.75) emit(b.x, b.y, 10, C_GOLD, 900, -p.side, 0.8);
     addShake(3 + pace * 9);
@@ -598,10 +663,11 @@
     if (power.spawnT > 0) return;
     power.active = true;
     power.type = Math.floor(Math.random() * POWERS.length);
-    power.x = 120 + Math.random() * (W - 240);
-    power.y = H * 0.36 + Math.random() * H * 0.28;
+    // keep it away from the walls and near the middle, where balls cross most
+    power.x = 170 + Math.random() * (W - 340);
+    power.y = H * 0.38 + Math.random() * H * 0.24;
     power.life = POWER_LIFE;
-    power.spawnT = 6 + Math.random() * 5;
+    power.spawnT = 5 + Math.random() * 4;
     emit(power.x, power.y, 16, C_GOLD, 300);
   }
 
@@ -610,8 +676,8 @@
     const mine = b.owner === C_P1 ? p1 : p2;
     const rival = mine === p1 ? p2 : p1;
     const id = POWERS[power.type].id;
-    if (id === 'wide') mine.wideT = POWER_TIME;
-    else if (id === 'shrink') rival.shrinkT = POWER_TIME;
+    if (id === 'wide') { mine.wideT = POWER_TIME; mine.shrinkT = 0; }
+    else if (id === 'shrink') { rival.shrinkT = POWER_TIME; rival.wideT = 0; }
     else if (id === 'shield') mine.shield = true;
     else if (id === 'multi') splitBall(b);
     popText(POWERS[power.type].label, power.x, power.y, b.owner);
@@ -650,6 +716,7 @@
       serveTimer -= dt;
       if (serveTimer <= 0) launch();
     } else if (state === 'play') {
+      rallyTime += dt;
       updatePower(dt);
       for (const b of balls) {
         if (!b.active) continue;
@@ -756,13 +823,20 @@
     for (const b of balls) if (b.active) drawBall(b);
 
     ctx.globalCompositeOperation = 'source-over';
+    if (mode !== 'demo') { drawEffects(p1, C_P1); drawEffects(p2, C_P2); }
     drawPops(realDt);
     ctx.globalAlpha = 1;
   }
 
   function drawPaddle(p, c) {
-    const y = p.y + p.kick * p.side; // recoil away from the court on a hit
+    // lunge toward the court on a smash press, recoil away on a hit
+    const lunge = p.smashT >= 0 ? Math.sin(Math.min(1, p.smashT / 0.2) * Math.PI) * 22 : 0;
+    const y = p.y + p.kick * p.side - lunge * p.side;
     const cx = p.x;
+    if (p.smashGlow > 0.02) {
+      ctx.globalAlpha = p.smashGlow;
+      ctx.drawImage(GLOW[C_GOLD], cx - p.w / 2 - 80, y - 90, p.w + 160, 200);
+    }
     const gw = p.w + 120 + p.flash * 60;
     const gh = PAD_TH + 90 + p.flash * 60;
     ctx.globalAlpha = 0.55 + p.flash * 0.45;
@@ -798,7 +872,7 @@
       r = BALL_R * (0.85 + pulse * 0.25);
       alpha = 0.6 + pulse * 0.4;
     }
-    const pace = (b.speed - SERVE_SPEED) / (MAX_SPEED - SERVE_SPEED);
+    const pace = Math.min(1.3, (b.speed - SERVE_SPEED) / (MAX_SPEED - SERVE_SPEED));
     const g = r * (4 + pace * 3);
     ctx.globalAlpha = alpha * (0.7 + pace * 0.3);
     ctx.drawImage(GLOW[b.owner], b.x - g, b.y - g, g * 2, g * 2);
@@ -829,9 +903,16 @@
     const pulse = 1 + 0.08 * Math.sin(time * 5);
     const r = POWER_R * pulse;
     ctx.globalCompositeOperation = 'lighter';
+    // the glow shows who gets it if a ball goes through now (the last hitter)
+    const who = lastHitter === C_WHITE ? C_GOLD : lastHitter;
     ctx.globalAlpha = 0.6 * fade * blink;
-    ctx.drawImage(GLOW[C_GOLD], x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8);
+    ctx.drawImage(GLOW[who], x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.18 * fade;
+    ctx.fillStyle = COLORS[who];
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
     ctx.globalAlpha = fade * blink;
     ctx.strokeStyle = COLORS[C_GOLD];
     ctx.lineWidth = 4;
@@ -844,7 +925,38 @@
     ctx.arc(x, y, r + 9, -Math.PI / 2, -Math.PI / 2 + (power.life / POWER_LIFE) * Math.PI * 2);
     ctx.stroke();
     ctx.globalAlpha = fade * blink;
-    drawGlyph(POWERS[power.type].id, x, y);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1.35, 1.35);
+    drawGlyph(POWERS[power.type].id, 0, 0);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  // Active effects as small labels with a draining bar, in each player's corner.
+  function drawEffects(p, c) {
+    let n = 0;
+    const y0 = p.side > 0 ? H - 140 : 140; // just inside the paddle, clear of the shield line
+    const line = (label, t, max) => {
+      const x = 30;
+      const y = y0 - p.side * n * 30;
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = COLORS[c];
+      ctx.fillText(label, x, y);
+      if (max) {
+        ctx.globalAlpha = 0.35;
+        ctx.fillRect(x + 100, y - 3, 90, 6);
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(x + 100, y - 3, 90 * Math.max(0, t / max), 6);
+      }
+      n++;
+    };
+    ctx.font = `600 22px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    if (p.wideT > 0) line('Wide', p.wideT, POWER_TIME);
+    if (p.shrinkT > 0) line('Shrunk', p.shrinkT, POWER_TIME);
+    if (p.shield) line('Shield', 0, 0);
     ctx.globalAlpha = 1;
   }
 
@@ -941,7 +1053,29 @@
   }
 
   // ---------- UI ----------
-  const overlays = ['menu', 'paused', 'over'];
+  const overlays = ['menu', 'paused', 'over', 'help'];
+
+  // fill the side guides and the help popup from the same templates
+  const tpl = (id) => document.getElementById(id).content.cloneNode(true);
+  $('guideL').appendChild(tpl('guideHow'));
+  $('guideR').appendChild(tpl('guidePowers'));
+  $('helpBody').appendChild(tpl('guideHow'));
+  $('helpBody').appendChild(tpl('guidePowers'));
+
+  let helpReturn = null; // overlay to go back to when help closes
+  function openHelp() {
+    helpReturn = overlays.find((o) => !$(o).hidden) || null;
+    if (mode !== 'demo' && state !== 'over') paused = true;
+    showOnly('help');
+    $('helpClose').focus();
+  }
+  function closeHelp() {
+    if ($('help').hidden) return;
+    if (helpReturn) { showOnly(helpReturn); return; }
+    showOnly(null);
+    paused = false;
+    last = performance.now();
+  }
   function showOnly(id) {
     for (const o of overlays) $(o).hidden = o !== id;
   }
@@ -989,6 +1123,8 @@
   $('toMenu').addEventListener('click', goMenu);
   $('mute').addEventListener('click', () => setMuted(!muted));
   $('pauseBtn').addEventListener('click', pause);
+  $('helpBtn').addEventListener('click', openHelp);
+  $('helpClose').addEventListener('click', closeHelp);
   document.querySelectorAll('[data-level]').forEach((b) => b.addEventListener('click', () => setLevel(b.dataset.level)));
   document.querySelectorAll('[data-powers]').forEach((b) => b.addEventListener('click', () => setPowers(b.dataset.powers === 'on')));
 
@@ -1000,10 +1136,20 @@
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyP') {
-      if (paused) resume(); else pause();
+      if (!$('help').hidden) closeHelp();
+      else if (paused) resume(); else pause();
       return;
     }
     if (e.code === 'KeyM') { setMuted(!muted); return; }
+    if (mode !== 'demo' && !paused && !e.repeat) {
+      // forward = smash: W for the bottom paddle, the arrows for the top one
+      // (in solo, Up also smashes for you)
+      let sp = null;
+      if (e.code === 'KeyW') sp = p1;
+      else if (e.code === 'ArrowUp') sp = mode === 'solo' ? p1 : p2;
+      else if (e.code === 'ArrowDown' && mode === 'duo') sp = p2;
+      if (sp && !sp.ai) { e.preventDefault(); trySmash(sp); return; }
+    }
     const m = KEYMAP[e.code];
     if (m && mode !== 'demo' && !paused) {
       e.preventDefault();
@@ -1032,6 +1178,7 @@
     if (!p || paused) return;
     touchMap.set(e.pointerId, p);
     p.pointerX = f.x;
+    trySmash(p); // click or tap = smash
   });
   canvas.addEventListener('pointermove', (e) => {
     if (paused) return;
@@ -1070,7 +1217,8 @@
       step(n) { for (let i = 0; i < n; i++) update(STEP); },
       start: startMatch,
       setState(v) { state = v; },
-      setPowers,
+      setPowers, trySmash, PAD_LEN_START: PAD_LEN * 2,
+      get rallyTime() { return rallyTime; },
     };
   }
 

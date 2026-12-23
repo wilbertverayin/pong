@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#06080f">
 <meta name="description" content="Neon Pong: a fast, juicy take on the classic. Play the CPU or a friend, on keyboard, mouse or touch.">
 <title>Pong</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -15,9 +16,48 @@
   <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
 </button>
 
+<template id="guideHow">
+  <h3>How to play</h3>
+  <dl class="keys">
+    <div><dt>Move (bottom)</dt><dd><kbd>A</kbd> <kbd>D</kbd> or mouse</dd></div>
+    <div><dt>Smash (bottom)</dt><dd><kbd>W</kbd> or click</dd></div>
+    <div><dt>Move (top)</dt><dd><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dd></div>
+    <div><dt>Smash (top)</dt><dd><kbd>&darr;</kbd> or <kbd>&uarr;</kbd></dd></div>
+    <div><dt>Pause / sound</dt><dd><kbd>Esc</kbd> <kbd>M</kbd></dd></div>
+  </dl>
+  <ul class="tips">
+    <li>Paddles start each point twice as long and shrink as the rally goes on.</li>
+    <li>Smash just before the ball lands for a faster return. Right on contact is a perfect smash.</li>
+    <li>Hit with the edge for a sharper angle. Move as you hit to curve the ball.</li>
+    <li>On touch: drag on your half to move, tap to smash.</li>
+  </ul>
+</template>
+<template id="guidePowers">
+  <h3>Power-ups</h3>
+  <p class="muted">Bounce the ball through one to grab it. Whoever hit the ball last gets it, and the ring glows in their colour.</p>
+  <ul class="powers">
+    <li><span class="glyph"><svg viewBox="-24 -24 48 48"><path d="M-16 0H16M-9-7-16 0-9 7M9-7 16 0 9 7"/></svg></span><b>Wide paddle</b><span>Your paddle grows for 9 s.</span></li>
+    <li><span class="glyph"><svg viewBox="-24 -24 48 48"><path d="M-18-7-11 0-18 7M18-7 11 0 18 7M-4 0H4"/></svg></span><b>Shrink rival</b><span>Their paddle shrinks for 9 s.</span></li>
+    <li><span class="glyph"><svg viewBox="-24 -24 48 48"><circle cx="-12" cy="5" r="5"/><circle cx="12" cy="5" r="5"/><circle cx="0" cy="-8" r="5"/></svg></span><b>Multi-ball</b><span>The ball splits in three. Any ball that gets past scores.</span></li>
+    <li><span class="glyph"><svg viewBox="-24 -24 48 48"><path d="M-16 9H16M-13 2Q0-16 13 2"/></svg></span><b>Shield</b><span>A barrier on your goal line saves one ball.</span></li>
+  </ul>
+</template>
+
+<aside id="guideL" class="guide left" aria-label="How to play"></aside>
+<aside id="guideR" class="guide right" aria-label="Power-ups"></aside>
+
+<button id="helpBtn" class="icon-btn help" aria-label="How to play">?</button>
+
+<section id="help" class="overlay" hidden>
+  <div class="panel help-panel">
+    <div id="helpBody"></div>
+    <div class="actions"><button id="helpClose" class="btn primary">Got it</button></div>
+  </div>
+</section>
+
 <section id="menu" class="overlay">
   <div class="panel">
-    <h1>Pong</h1>
+    <div class="brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><rect x="14" y="10" width="72" height="14" rx="7" fill="#ff5c8a"/><rect x="14" y="76" width="72" height="14" rx="7" fill="#3ee6ff"/><circle cx="50" cy="50" r="12" fill="#eef2ff"/></svg><h1>Pong</h1></div>
     <p class="tag">First to 11. Hit with the paddle's edge for sharper angles, move while you hit to curve the ball, and bounce it through power-ups to grab them.</p>
 
     <div class="group">
@@ -43,11 +83,11 @@
     </div>
 
     <dl class="keys">
-      <div><dt>Bottom paddle</dt><dd><kbd>A</kbd> <kbd>D</kbd>, mouse or touch</dd></div>
-      <div><dt>Top paddle</dt><dd><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or touch top half</dd></div>
-      <div><dt>Pause / sound</dt><dd><kbd>Esc</kbd> <kbd>M</kbd></dd></div>
+      <div><dt>Bottom paddle</dt><dd><kbd>A</kbd> <kbd>D</kbd> move, <kbd>W</kbd> smash</dd></div>
+      <div><dt>Top paddle</dt><dd><kbd>&larr;</kbd> <kbd>&rarr;</kbd> move, <kbd>&darr;</kbd> smash</dd></div>
+      <div><dt>Mouse</dt><dd>move, click to smash</dd></div>
     </dl>
-    <p class="tag touch-hint">Drag on your half of the screen to move your paddle.</p>
+    <p class="tag touch-hint">Drag on your half to move, tap to smash.</p>
     <p class="tag rotate">Hold your phone upright for a bigger court.</p>
     <p class="best" id="bestRally"></p>
   </div>
