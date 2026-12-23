@@ -793,10 +793,14 @@
 
     ctx.globalCompositeOperation = 'lighter';
 
+    // with several balls, draw every other trail point: same look, half the fill cost
+    let live = 0;
+    for (const b of balls) if (b.active) live++;
+    const tStep = live > 1 ? 2 : 1;
     for (const b of balls) {
       if (!b.active || b.tCount === 0) continue;
       const glow = GLOW[b.owner];
-      for (let i = 0; i < b.tCount; i++) {
+      for (let i = 0; i < b.tCount; i += tStep) {
         const idx = (b.tHead - 1 - i + TRAIL) % TRAIL;
         const f = 1 - i / TRAIL;
         const s = BALL_R * (2.2 + f * 2.4);
@@ -1218,6 +1222,7 @@
       start: startMatch,
       setState(v) { state = v; },
       setPowers, trySmash, PAD_LEN_START: PAD_LEN * 2,
+      renderOnce: () => render(1 / 60),
       get rallyTime() { return rallyTime; },
     };
   }
