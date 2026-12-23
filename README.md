@@ -1,6 +1,6 @@
-# Pong
+# Rally Duel
 
-A neon take on the classic, built with HTML5 Canvas and plain JavaScript (no dependencies, no build step).
+A neon paddle battle, a modern take on the classic bat-and-ball game, built with HTML5 Canvas and plain JavaScript (no dependencies, no build step).
 
 Play it at [wilbertverayin.com/pong](https://wilbertverayin.com/pong/).
 
