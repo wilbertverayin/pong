@@ -1,14 +1,73 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06080f">
+<meta name="description" content="Neon Pong: a fast, juicy take on the classic. Play the CPU or a friend, on keyboard, mouse or touch.">
 <title>Pong</title>
-<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-<link rel="stylesheet" type="text/css" href="css/style.css">
-<script src="js/script.js"></script>
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div id="container">
-	<canvas id="myCanvas" width="600" height="400" style="background-color:'black'; margin:300"></canvas>
-</div>
+<canvas id="game" aria-label="Pong playing field"></canvas>
+
+<button id="pauseBtn" class="icon-btn" aria-label="Pause" hidden>
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+</button>
+
+<section id="menu" class="overlay">
+  <div class="panel">
+    <h1>Pong</h1>
+    <p class="tag">First to 7. Hit with the paddle's edge for steeper angles, and move while you hit to curve the ball.</p>
+
+    <div class="group">
+      <span class="label">CPU level</span>
+      <div class="seg" role="group" aria-label="CPU level">
+        <button data-level="easy">Easy</button>
+        <button data-level="normal">Normal</button>
+        <button data-level="hard">Hard</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="solo" class="btn primary">Play the CPU</button>
+      <button id="duo" class="btn">Two players</button>
+    </div>
+
+    <dl class="keys">
+      <div><dt>Left paddle</dt><dd><kbd>W</kbd> <kbd>S</kbd>, mouse or touch</dd></div>
+      <div><dt>Right paddle</dt><dd><kbd>&uarr;</kbd> <kbd>&darr;</kbd> or touch right side</dd></div>
+      <div><dt>Pause / sound</dt><dd><kbd>Esc</kbd> <kbd>M</kbd></dd></div>
+    </dl>
+    <p class="tag touch-hint">Drag on your half of the screen to move your paddle.</p>
+    <p class="tag rotate">Turn your phone sideways for a bigger court.</p>
+    <p class="best" id="bestRally"></p>
+  </div>
+</section>
+
+<section id="paused" class="overlay" hidden>
+  <div class="panel small">
+    <h2>Paused</h2>
+    <div class="actions">
+      <button id="resume" class="btn primary">Resume</button>
+      <button id="quit" class="btn">Menu</button>
+    </div>
+    <button id="mute" class="link"></button>
+  </div>
+</section>
+
+<section id="over" class="overlay" hidden>
+  <div class="panel small">
+    <h2 id="winner"></h2>
+    <p class="final" id="final"></p>
+    <p class="tag" id="overStats"></p>
+    <div class="actions">
+      <button id="again" class="btn primary">Rematch</button>
+      <button id="toMenu" class="btn">Menu</button>
+    </div>
+  </div>
+</section>
+
+<script src="js/script.js"></script>
 </body>
 </html>
