@@ -27,8 +27,10 @@ html, body {
   inset: 0;
   display: block;
   touch-action: none;
-  cursor: none;
 }
+
+/* the mouse hides after 3 seconds without movement */
+body.idle, body.idle * { cursor: none !important; }
 
 .overlay {
   position: fixed;
@@ -89,6 +91,7 @@ h2 { font-size: 32px; }
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.05);
 }
+.seg.two { grid-template-columns: repeat(2, 1fr); }
 .seg button {
   font: inherit;
   font-size: 14px;
@@ -181,7 +184,7 @@ kbd {
   .keys { display: none; }
   .touch-hint { display: block; }
 }
-@media (orientation: portrait) and (pointer: coarse) {
+@media (orientation: landscape) and (pointer: coarse) {
   .rotate { display: block; }
 }
 
@@ -189,7 +192,9 @@ kbd {
   .panel { padding: 20px 22px 16px; }
   h1 { font-size: 40px; }
   .tag { margin-top: 6px; font-size: 14px; }
-  .group, .actions { margin-top: 14px; }
+  .group, .actions { margin-top: 12px; }
+  .group { display: inline-block; width: calc(50% - 6px); vertical-align: top; }
+  .group + .group { margin-left: 8px; }
   .btn { padding: 10px 14px; }
   .keys { display: none; }
   .actions { grid-template-columns: 1fr 1fr; }

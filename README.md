@@ -6,9 +6,10 @@ Play it at [wilbertverayin.com/pong](https://wilbertverayin.com/pong/).
 
 ## Features
 
-- Play the CPU (Easy, Normal, Hard) or a friend on the same device
-- Keyboard, mouse and multi-touch controls
+- Vertical court: play the CPU (Easy, Normal, Hard) or a friend on the same device
+- Keyboard, mouse and multi-touch controls; the mouse hides after 3 seconds of stillness
 - Edge hits give steeper angles; moving the paddle while hitting curves the ball
+- Power-ups you collect by bouncing the ball through them: Wide paddle, Shrink rival, Multi-ball, Shield (or play Classic with none)
 - Ball speeds up every rally, with trails, particles, screen shake and synth sound effects
 - A CPU vs CPU match plays behind the menu
 
@@ -16,8 +17,8 @@ Play it at [wilbertverayin.com/pong](https://wilbertverayin.com/pong/).
 
 | Action | Keys |
 | --- | --- |
-| Left paddle | `W` `S`, mouse, or touch the left half |
-| Right paddle | `Up` `Down`, or touch the right half |
+| Bottom paddle | `A` `D`, mouse, or touch the bottom half |
+| Top paddle | `Left` `Right`, or touch the top half (in solo the arrows move your paddle too) |
 | Pause | `Esc` or `P` |
 | Sound | `M` |
 

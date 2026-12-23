@@ -18,7 +18,7 @@
 <section id="menu" class="overlay">
   <div class="panel">
     <h1>Pong</h1>
-    <p class="tag">First to 11. Hit with the paddle's edge for steeper angles, and move while you hit to curve the ball.</p>
+    <p class="tag">First to 11. Hit with the paddle's edge for sharper angles, move while you hit to curve the ball, and bounce it through power-ups to grab them.</p>
 
     <div class="group">
       <span class="label">CPU level</span>
@@ -29,18 +29,26 @@
       </div>
     </div>
 
+    <div class="group">
+      <span class="label">Power-ups</span>
+      <div class="seg two" role="group" aria-label="Power-ups">
+        <button data-powers="on">On</button>
+        <button data-powers="off">Classic</button>
+      </div>
+    </div>
+
     <div class="actions">
       <button id="solo" class="btn primary">Play the CPU</button>
       <button id="duo" class="btn">Two players</button>
     </div>
 
     <dl class="keys">
-      <div><dt>Left paddle</dt><dd><kbd>W</kbd> <kbd>S</kbd>, mouse or touch</dd></div>
-      <div><dt>Right paddle</dt><dd><kbd>&uarr;</kbd> <kbd>&darr;</kbd> or touch right side</dd></div>
+      <div><dt>Bottom paddle</dt><dd><kbd>A</kbd> <kbd>D</kbd>, mouse or touch</dd></div>
+      <div><dt>Top paddle</dt><dd><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or touch top half</dd></div>
       <div><dt>Pause / sound</dt><dd><kbd>Esc</kbd> <kbd>M</kbd></dd></div>
     </dl>
     <p class="tag touch-hint">Drag on your half of the screen to move your paddle.</p>
-    <p class="tag rotate">Turn your phone sideways for a bigger court.</p>
+    <p class="tag rotate">Hold your phone upright for a bigger court.</p>
     <p class="best" id="bestRally"></p>
   </div>
 </section>
